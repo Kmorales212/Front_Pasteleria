@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, Home, Info, Store, Trash2, Plus, Minus, User, LogOut, Receipt } from 'lucide-react';
+import { ShoppingCart, Store, Trash2, Plus, Minus, LogOut, Receipt } from 'lucide-react';
+// Asegúrate de que la ruta de importación sea correcta según donde creaste el archivo anterior
 import { userService, productService, cartService } from './services/api';
 
 // ==========================================
@@ -13,7 +14,13 @@ const LoginScreen = ({ onLogin, onNavigateToRegister }) => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    try { await onLogin(email, password); } catch (err) { setError("Error al iniciar sesión"); }
+    setError("");
+    try { 
+      await onLogin(email, password); 
+    } catch (err) { 
+      console.error(err);
+      setError("Credenciales inválidas o error de conexión."); 
+    }
   };
 
   return (
@@ -52,11 +59,18 @@ const LoginScreen = ({ onLogin, onNavigateToRegister }) => {
 };
 
 const RegisterScreen = ({ onRegister, onNavigateToLogin }) => {
-  const [formData, setFormData] = useState({ email: '', password: '', nombre: '' });
+  const [formData, setFormData] = useState({ email: '', password: '', name: '' });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    try { await onRegister(formData); } catch (err) { alert("Error al registrarse"); }
+    try { 
+        await onRegister(formData); 
+        alert("¡Registro exitoso! Por favor inicia sesión."); 
+        onNavigateToLogin();
+    } catch (err) { 
+        alert("Error al registrarse. Intenta nuevamente."); 
+        console.error(err);
+    }
   };
 
   return (
@@ -69,7 +83,13 @@ const RegisterScreen = ({ onRegister, onNavigateToLogin }) => {
 
         <form onSubmit={handleSubmit}>
           <div className="form-floating mb-3">
-            <input type="text" className="form-control" placeholder="Nombre" onChange={(e) => setFormData({...formData, nombre: e.target.value})} required />
+            <input 
+                type="text" 
+                className="form-control" 
+                placeholder="Nombre" 
+                onChange={(e) => setFormData({...formData, name: e.target.value})} 
+                required 
+            />
             <label>Nombre Completo</label>
           </div>
           <div className="form-floating mb-3">
@@ -107,7 +127,12 @@ const HomeScreen = ({ onChangeRoute }) => (
 );
 
 const CatalogScreen = ({ products, onAddToCart }) => {
-  if (!products.length) return <div className="text-center py-5"><div className="spinner-border text-primary"></div><p className="mt-2">Cargando productos...</p></div>;
+  if (!products || products.length === 0) return (
+    <div className="text-center py-5">
+      <div className="spinner-border text-primary"></div>
+      <p className="mt-2">Cargando productos o catálogo vacío...</p>
+    </div>
+  );
   
   return (
     <div className="py-4">
@@ -153,9 +178,11 @@ const ProductCard = ({ producto, onAddToCart }) => {
 };
 
 const CartScreen = ({ cart, onRemove, onCheckout }) => {
-  const total = cart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
+  // Aseguramos que cart sea un array para evitar errores de .reduce en caso de fallo
+  const safeCart = Array.isArray(cart) ? cart : [];
+  const total = safeCart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
 
-  if (!cart.length) return (
+  if (!safeCart.length) return (
     <div className="text-center py-5">
       <div className="bg-light rounded-circle p-4 d-inline-block mb-3">
         <ShoppingCart size={48} className="text-muted" />
@@ -169,11 +196,11 @@ const CartScreen = ({ cart, onRemove, onCheckout }) => {
       <div className="row justify-content-center">
         <div className="col-lg-8">
           <h2 className="mb-4 fw-bold d-flex align-items-center gap-2">
-            <span className="badge bg-primary rounded-pill">{cart.length}</span> Productos en Carrito
+            <span className="badge bg-primary rounded-pill">{safeCart.length}</span> Productos en Carrito
           </h2>
           <div className="card shadow-sm border-0 mb-4 overflow-hidden">
             <ul className="list-group list-group-flush">
-              {cart.map((item, idx) => (
+              {safeCart.map((item, idx) => (
                 <li key={idx} className="list-group-item p-4 d-flex justify-content-between align-items-center">
                   <div className="d-flex align-items-center gap-3">
                     <div className="bg-light rounded p-2 text-center" style={{width:'60px'}}>
@@ -282,24 +309,64 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]); 
 
+  // Efecto: Cargar datos iniciales al loguearse
   useEffect(() => {
     if (currentUser) {
-      productService.getAll().then(setProducts).catch(() => setProducts([]));
-      cartService.getCart(currentUser.id).then(setCart).catch(() => setCart([]));
+      // Intentar cargar productos
+      productService.getAll()
+        .then(data => setProducts(data))
+        .catch(err => console.error("Error cargando productos:", err));
+        
+      // Intentar cargar carrito (si el backend lo soporta persistente)
+      // Usamos currentUser.id o email como identificador según tu backend
+      const userId = currentUser.id || currentUser.email; 
+      cartService.getCart(userId)
+        .then(data => setCart(data || [])) // Asegurar array
+        .catch(err => {
+            console.error("Error cargando carrito:", err);
+            setCart([]);
+        });
     }
   }, [currentUser]);
 
-  const handleLogin = async (e, p) => { const u = await userService.login(e, p); setCurrentUser(u); setCurrentRoute("home"); };
-  const handleRegister = async (d) => { await userService.create(d); setCurrentRoute("login"); };
-  const handleAddToCart = async (p, c) => { await cartService.addToCart(currentUser.id, p.id, c); cartService.getCart(currentUser.id).then(setCart); };
+  // Handlers que conectan UI -> Servicios -> API
+  const handleLogin = async (e, p) => { 
+      const u = await userService.login(e, p); 
+      setCurrentUser(u); 
+      setCurrentRoute("home"); 
+  };
+  
+  const handleRegister = async (d) => { 
+      await userService.create(d); 
+      // No logueamos automáticamente, enviamos al login
+      setCurrentRoute("login"); 
+  };
+  
+  const handleAddToCart = async (p, c) => { 
+      const userId = currentUser.id || currentUser.email;
+      await cartService.addToCart(userId, p.id, c); 
+      
+      // Recargar carrito del servidor para asegurar sincronización
+      cartService.getCart(userId).then(data => setCart(data || [])); 
+  };
+  
   const handleRemove = async (i) => { 
+    const userId = currentUser.id || currentUser.email;
     const pid = i.producto?.id || i.productId;
-    await cartService.removeFromCart(currentUser.id, pid);
+    
+    // Llamada optimista o esperar al server
+    await cartService.removeFromCart(userId, pid);
     setCart(prev => prev.filter(x => (x.producto?.id || x.productId) !== pid));
   };
-  const handleCheckout = async () => { await cartService.clearCart(currentUser.id); setCurrentRoute("boleta"); };
+  
+  const handleCheckout = async () => { 
+      const userId = currentUser.id || currentUser.email;
+      await cartService.clearCart(userId); 
+      setCart([]); // Limpiar localmente también
+      setCurrentRoute("boleta"); 
+  };
 
-  // Si no hay usuario, pantalla completa centrada
+  // Si no hay usuario, pantalla de login/registro
   if (!currentUser) {
     return (
       <div className="bg-light min-vh-100">
@@ -311,12 +378,14 @@ export default function App() {
     );
   }
 
-  const total = cart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
+  // Calculo seguro del total
+  const safeCart = Array.isArray(cart) ? cart : [];
+  const total = safeCart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
 
   // App Layout estilo Web (Navbar arriba)
   return (
     <div className="d-flex flex-column min-vh-100 bg-light">
-      {/* Navbar estilo Web */}
+      {/* Navbar */}
       <nav className="navbar navbar-expand-lg navbar-dark bg-primary shadow sticky-top py-3">
         <div className="container">
           <a className="navbar-brand fw-bold d-flex align-items-center gap-2" href="#" onClick={(e) => {e.preventDefault(); setCurrentRoute("home")}}>
@@ -325,7 +394,12 @@ export default function App() {
           
           <div className="d-flex align-items-center gap-3 order-lg-3">
              <span className="text-white-50 d-none d-md-block">Hola, {currentUser.nombre || currentUser.email}</span>
-             <button onClick={() => {setCurrentUser(null); setCart([]); setCurrentRoute("login");}} className="btn btn-outline-light btn-sm">
+             <button onClick={() => {
+                 localStorage.removeItem('token'); // Limpiar token al salir
+                 setCurrentUser(null); 
+                 setCart([]); 
+                 setCurrentRoute("login");
+             }} className="btn btn-outline-light btn-sm">
                <LogOut size={18} />
              </button>
           </div>
@@ -344,7 +418,7 @@ export default function App() {
               <li className="nav-item">
                 <button className={`nav-link btn btn-link position-relative ${currentRoute === 'carrito' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("carrito")}>
                   Carrito
-                  {cart.length > 0 && <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{cart.length}</span>}
+                  {safeCart.length > 0 && <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{safeCart.length}</span>}
                 </button>
               </li>
             </ul>
@@ -352,14 +426,14 @@ export default function App() {
         </div>
       </nav>
 
-      {/* Contenido Principal Centrado */}
+      {/* Contenido Principal */}
       <main className="flex-grow-1 py-4">
         <div className="container">
           {currentRoute === "home" && <HomeScreen onChangeRoute={setCurrentRoute} />}
           {currentRoute === "catalogo" && <CatalogScreen products={products} onAddToCart={handleAddToCart} />}
-          {currentRoute === "carrito" && <CartScreen cart={cart} onRemove={handleRemove} onCheckout={handleCheckout} />}
+          {currentRoute === "carrito" && <CartScreen cart={safeCart} onRemove={handleRemove} onCheckout={handleCheckout} />}
           {currentRoute === "contacto" && <ContactScreen />}
-          {currentRoute === "boleta" && <InvoiceScreen total={total} onFinalize={() => {setCart([]); setCurrentRoute("home");}} />}
+          {currentRoute === "boleta" && <InvoiceScreen total={total} onFinalize={() => {setCurrentRoute("home");}} />}
         </div>
       </main>
 

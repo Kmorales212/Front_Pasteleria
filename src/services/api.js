@@ -1,40 +1,51 @@
-// 1. CAMBIO: Puerto 8085 y quitamos "/api" porque el Gateway maneja rutas raíz
+import axios from 'axios';
+
+// 1. CONFIGURACIÓN CENTRAL (AXIOS + INTERCEPTOR)
 const API_URL = "http://localhost:8085";
+
+const api = axios.create({
+  baseURL: API_URL,
+  headers: {
+    'Content-Type': 'application/json',
+  },
+});
+
+// EL INTERCEPTOR MÁGICO
+// (Se ejecuta antes de cada petición para pegar el token)
+api.interceptors.request.use(
+  (config) => {
+    const token = localStorage.getItem('token');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    return config;
+  },
+  (error) => Promise.reject(error)
+);
 
 // --- MICROSERVICIO DE USUARIOS ---
 export const userService = {
   create: async (userData) => {
-    // 2. CAMBIO: "/users" -> "/usuarios"
-    const response = await fetch(`${API_URL}/usuarios`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(userData)
-    });
-    if (!response.ok) throw new Error('Error al registrar usuario');
-    return response.json();
+    // Axios lanza error automáticamente si no es 2xx, simplificando el código
+    const response = await api.post('/usuarios', userData);
+    return response.data;
   },
 
   login: async (email, password) => {
-    // CAMBIO: "/usuarios/login"
-    const response = await fetch(`${API_URL}/usuarios/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password })
-    });
-    
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({}));
-      throw new Error(errorData.message || 'Credenciales incorrectas');
+    try {
+      const response = await api.post('/usuarios/login', { email, password });
+      // IMPORTANTE: Aquí asumimos que el backend devuelve el token.
+      // Si tu backend devuelve { token: "..." }, el componente debe guardarlo.
+      return response.data;
+    } catch (error) {
+      throw new Error(error.response?.data?.message || 'Credenciales incorrectas');
     }
-    
-    return response.json();
   },
 
   getAll: async () => {
     try {
-      // CAMBIO: "/usuarios"
-      const response = await fetch(`${API_URL}/usuarios`);
-      return response.ok ? await response.json() : [];
+      const response = await api.get('/usuarios');
+      return response.data;
     } catch (error) {
       console.error("Error conectando con servicio de usuarios", error);
       return [];
@@ -46,10 +57,8 @@ export const userService = {
 export const productService = {
   getAll: async () => {
     try {
-      // CAMBIO: "/products" -> "/productos"
-      const response = await fetch(`${API_URL}/productos`);
-      if (!response.ok) throw new Error('Error cargando productos');
-      return await response.json();
+      const response = await api.get('/productos');
+      return response.data;
     } catch (error) {
       console.error("Error obteniendo productos:", error);
       return [];
@@ -57,13 +66,8 @@ export const productService = {
   },
 
   create: async (productData) => {
-    // CAMBIO: "/productos"
-    const response = await fetch(`${API_URL}/productos`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(productData)
-    });
-    return response.json();
+    const response = await api.post('/productos', productData);
+    return response.data;
   }
 };
 
@@ -71,39 +75,31 @@ export const productService = {
 export const cartService = {
   getCart: async (userId) => {
     try {
-      // CAMBIO: "/cart" -> "/carrito"
-      const response = await fetch(`${API_URL}/carrito/${userId}`);
-      if (response.status === 404) return [];
-      if (!response.ok) throw new Error('Error al obtener carrito');
-      return await response.json();
+      const response = await api.get(`/carrito/${userId}`);
+      return response.data;
     } catch (error) {
+      // Mantenemos tu lógica: si es 404 (no existe carrito), devolvemos array vacío
+      if (error.response && error.response.status === 404) {
+        return [];
+      }
       console.error("Error en servicio de carrito:", error);
       return [];
     }
   },
 
   addToCart: async (userId, productId, cantidad) => {
-    // CAMBIO: "/carrito"
-    const response = await fetch(`${API_URL}/carrito`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ userId, productId, cantidad })
-    });
-    if (!response.ok) throw new Error('No se pudo agregar al carrito');
-    return response.json();
+    // Axios convierte el objeto a JSON automáticamente
+    const response = await api.post('/carrito', { userId, productId, cantidad });
+    return response.data;
   },
 
   removeFromCart: async (userId, productId) => {
-    // CAMBIO: "/carrito/.../item/..."
-    await fetch(`${API_URL}/carrito/${userId}/item/${productId}`, {
-      method: 'DELETE'
-    });
+    await api.delete(`/carrito/${userId}/item/${productId}`);
   },
 
   clearCart: async (userId) => {
-    // CAMBIO: "/carrito/..."
-    await fetch(`${API_URL}/carrito/${userId}`, {
-      method: 'DELETE'
-    });
+    await api.delete(`/carrito/${userId}`);
   }
 };
+
+export default api;
