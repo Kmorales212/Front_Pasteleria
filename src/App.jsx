@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ShoppingCart, Store, Trash2, Plus, Minus, LogOut, Receipt } from 'lucide-react';
-// Asegúrate de que la ruta de importación sea correcta según donde creaste el archivo anterior
+import { ShoppingCart, Store, Trash2, Plus, Minus, LogOut, Receipt, Package, ClipboardList, PlusCircle } from 'lucide-react';
+// Asegúrate de que la ruta apunte a tu archivo api.js
 import { userService, productService, cartService } from './services/api';
 
 // ==========================================
@@ -58,8 +58,9 @@ const LoginScreen = ({ onLogin, onNavigateToRegister }) => {
   );
 };
 
+// === REGISTRO CON SELECCIÓN DE ROL (Para pruebas) ===
 const RegisterScreen = ({ onRegister, onNavigateToLogin }) => {
-  const [formData, setFormData] = useState({ email: '', password: '', name: '' });
+  const [formData, setFormData] = useState({ email: '', password: '', name: '', role: 'CLIENT' });
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -100,6 +101,21 @@ const RegisterScreen = ({ onRegister, onNavigateToLogin }) => {
             <input type="password" className="form-control" placeholder="Password" onChange={(e) => setFormData({...formData, password: e.target.value})} required />
             <label>Contraseña</label>
           </div>
+
+          {/* SELECTOR DE ROL */}
+          <div className="form-floating mb-3">
+            <select 
+                className="form-select" 
+                onChange={(e) => setFormData({...formData, role: e.target.value})}
+                value={formData.role}
+            >
+                <option value="CLIENT">Cliente (Comprador)</option>
+                <option value="SELLER">Vendedor (Inventario)</option>
+                <option value="ADMIN">Administrador (Total)</option>
+            </select>
+            <label>Selecciona tu Rol</label>
+          </div>
+
           <button type="submit" className="btn btn-success w-100 btn-lg py-3 fw-bold shadow-sm">REGISTRARSE</button>
         </form>
         
@@ -158,8 +174,8 @@ const ProductCard = ({ producto, onAddToCart }) => {
           />
         </div>
         <div className="card-body d-flex flex-column p-4">
-          <h5 className="card-title fw-bold mb-1">{producto.nombre}</h5>
-          <p className="card-text text-primary fw-bold fs-5 mb-3">${Number(producto.precio).toLocaleString()}</p>
+          <h5 className="card-title fw-bold mb-1">{producto.name || producto.nombre}</h5>
+          <p className="card-text text-primary fw-bold fs-5 mb-3">${Number(producto.price || producto.precio).toLocaleString()}</p>
           
           <div className="mt-auto d-flex gap-2">
             <div className="input-group" style={{ width: '110px' }}>
@@ -167,9 +183,11 @@ const ProductCard = ({ producto, onAddToCart }) => {
               <span className="form-control text-center px-0 fw-bold bg-light">{cantidad}</span>
               <button className="btn btn-outline-secondary px-2" onClick={() => setCantidad(c => c + 1)}><Plus size={14} /></button>
             </div>
-            <button className="btn btn-primary flex-fill fw-bold shadow-sm" onClick={() => { onAddToCart(producto, cantidad); setCantidad(1); }}>
-              Agregar
-            </button>
+            {onAddToCart && (
+                <button className="btn btn-primary flex-fill fw-bold shadow-sm" onClick={() => { onAddToCart(producto, cantidad); setCantidad(1); }}>
+                Agregar
+                </button>
+            )}
           </div>
         </div>
       </div>
@@ -177,10 +195,23 @@ const ProductCard = ({ producto, onAddToCart }) => {
   );
 };
 
-const CartScreen = ({ cart, onRemove, onCheckout }) => {
-  // Aseguramos que cart sea un array para evitar errores de .reduce en caso de fallo
+// ==========================================
+// VISTA CARRITO
+// ==========================================
+const CartScreen = ({ cart, products, onRemove, onCheckout, isProcessing }) => { 
   const safeCart = Array.isArray(cart) ? cart : [];
-  const total = safeCart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
+  
+  const getProductDetails = (cartItem) => {
+      const idBusqueda = cartItem.productId || cartItem.productoId; 
+      return products.find(p => p.id === idBusqueda) || {};
+  };
+
+  const total = safeCart.reduce((sum, item) => {
+      const details = getProductDetails(item);
+      const precio = details.price || details.precio || 0;
+      const cantidad = item.quantity || item.cantidad || 1;
+      return sum + (precio * cantidad);
+  }, 0);
 
   if (!safeCart.length) return (
     <div className="text-center py-5">
@@ -200,27 +231,41 @@ const CartScreen = ({ cart, onRemove, onCheckout }) => {
           </h2>
           <div className="card shadow-sm border-0 mb-4 overflow-hidden">
             <ul className="list-group list-group-flush">
-              {safeCart.map((item, idx) => (
-                <li key={idx} className="list-group-item p-4 d-flex justify-content-between align-items-center">
-                  <div className="d-flex align-items-center gap-3">
-                    <div className="bg-light rounded p-2 text-center" style={{width:'60px'}}>
-                      <span className="fw-bold fs-5">{item.cantidad}x</span>
-                    </div>
-                    <div>
-                      <h5 className="mb-0 fw-bold">{item.producto?.nombre}</h5>
-                      <small className="text-muted">Unitario: ${Number(item.producto?.precio).toLocaleString()}</small>
-                    </div>
-                  </div>
-                  <div className="text-end">
-                    <div className="fw-bold fs-5 text-primary mb-1">
-                      ${((item.producto?.precio || 0) * item.cantidad).toLocaleString()}
-                    </div>
-                    <button onClick={() => onRemove(item)} className="btn btn-link text-danger p-0 text-decoration-none text-sm">
-                      <Trash2 size={16} className="me-1"/> Eliminar
-                    </button>
-                  </div>
-                </li>
-              ))}
+              {safeCart.map((item, idx) => {
+                 const details = getProductDetails(item);
+                 const nombre = details.name || details.nombre || "Producto Cargando...";
+                 const precio = details.price || details.precio || 0;
+                 const cantidad = item.quantity || item.cantidad || 1;
+                 const imgUrl = details.imagenUrl || "https://placehold.co/100?text=Pastel";
+                 
+                 return (
+                    <li key={idx} className="list-group-item p-4 d-flex justify-content-between align-items-center">
+                      <div className="d-flex align-items-center gap-3">
+                        <img src={imgUrl} alt={nombre} style={{width:'60px', height:'60px', objectFit:'cover'}} className="rounded bg-light" />
+                        
+                        <div className="bg-light rounded p-2 text-center" style={{minWidth:'50px'}}>
+                          <span className="fw-bold fs-5">{cantidad}x</span>
+                        </div>
+                        <div>
+                          <h5 className="mb-0 fw-bold">{nombre}</h5>
+                          <small className="text-muted">Unitario: ${Number(precio).toLocaleString()}</small>
+                        </div>
+                      </div>
+                      <div className="text-end">
+                        <div className="fw-bold fs-5 text-primary mb-1">
+                          ${(precio * cantidad).toLocaleString()}
+                        </div>
+                        <button 
+                            onClick={() => onRemove(item)} 
+                            disabled={isProcessing}
+                            className={`btn btn-link text-danger p-0 text-decoration-none text-sm ${isProcessing ? 'disabled' : ''}`}
+                        >
+                          <Trash2 size={16} className="me-1"/> Eliminar
+                        </button>
+                      </div>
+                    </li>
+                 );
+              })}
             </ul>
           </div>
         </div>
@@ -233,8 +278,20 @@ const CartScreen = ({ cart, onRemove, onCheckout }) => {
                 <span className="fs-5">Total a Pagar</span>
                 <span className="fs-2 fw-bold">${total.toLocaleString()}</span>
               </div>
-              <button onClick={onCheckout} className="btn btn-light w-100 py-3 fw-bold text-primary shadow-sm">
-                CONFIRMAR COMPRA
+              
+              <button 
+                onClick={onCheckout} 
+                disabled={isProcessing} 
+                className="btn btn-light w-100 py-3 fw-bold text-primary shadow-sm d-flex justify-content-center align-items-center gap-2"
+              >
+                {isProcessing ? (
+                   <>
+                     <span className="spinner-border spinner-border-sm" role="status" aria-hidden="true"></span>
+                     PROCESANDO...
+                   </>
+                ) : (
+                   "CONFIRMAR COMPRA"
+                )}
               </button>
             </div>
           </div>
@@ -300,6 +357,146 @@ const ContactScreen = () => (
 );
 
 // ==========================================
+// NUEVAS VISTAS POR ROL
+// ==========================================
+
+// 1. VISTA VENDEDOR: TABLA DE INVENTARIO
+const SellerInventoryScreen = ({ products }) => (
+    <div className="py-4">
+      <h2 className="text-center mb-4 fw-bold">Gestión de Inventario (Vendedor)</h2>
+      <div className="card shadow-sm border-0">
+        <div className="table-responsive">
+          <table className="table table-hover align-middle mb-0">
+            <thead className="bg-light">
+              <tr>
+                <th className="p-3">Imagen</th>
+                <th className="p-3">Producto</th>
+                <th className="p-3">Precio</th>
+                <th className="p-3 text-center">Stock</th>
+                <th className="p-3 text-center">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map(p => (
+                <tr key={p.id}>
+                  <td className="p-3">
+                    <img src={p.imagenUrl || "https://placehold.co/50"} alt="" style={{width:'40px', height:'40px', objectFit:'cover', borderRadius:'4px'}} />
+                  </td>
+                  <td className="fw-bold">{p.name || p.nombre}</td>
+                  <td>${Number(p.price || p.precio).toLocaleString()}</td>
+                  <td className="text-center fw-bold">{p.stock || 50}</td> 
+                  <td className="text-center">
+                    {(p.stock || 50) > 10 
+                      ? <span className="badge bg-success">Disponible</span>
+                      : <span className="badge bg-warning text-dark">Bajo Stock</span>
+                    }
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+  
+  // 2. VISTA ADMIN: AGREGAR PRODUCTO (AHORA CONECTADA A LA API)
+  const AdminAddProductScreen = ({ onAddProduct }) => {
+      const [newProd, setNewProd] = useState({ name: '', price: '', stock: '', description: '', imagenUrl: '' });
+      const [loading, setLoading] = useState(false);
+  
+      const handleSubmit = async (e) => {
+          e.preventDefault();
+          setLoading(true);
+          try {
+              // Convertimos números y enviamos
+              await onAddProduct({
+                  ...newProd,
+                  price: Number(newProd.price),
+                  stock: Number(newProd.stock),
+                  imagenUrl: newProd.imagenUrl
+              });
+              
+              alert("Producto agregado exitosamente a la Base de Datos");
+              setNewProd({ name: '', price: '', stock: '', description: '', imagenUrl: '' });
+          } catch (error) {
+             // El error ya se muestra en el padre, pero aquí detenemos el flujo
+          } finally {
+             setLoading(false);
+          }
+      };
+  
+      return (
+          <div className="container py-4" style={{maxWidth: '600px'}}>
+              <h2 className="text-center mb-4 fw-bold text-danger">Panel Administrador: Agregar Producto</h2>
+              <div className="card shadow border-0 p-4">
+                  <form onSubmit={handleSubmit}>
+                      <div className="mb-3">
+                          <label className="form-label fw-bold">Nombre del Producto</label>
+                          <input type="text" className="form-control" value={newProd.name} onChange={e => setNewProd({...newProd, name: e.target.value})} required />
+                      </div>
+                      <div className="row">
+                          <div className="col-md-6 mb-3">
+                              <label className="form-label fw-bold">Precio ($)</label>
+                              <input type="number" className="form-control" value={newProd.price} onChange={e => setNewProd({...newProd, price: e.target.value})} required />
+                          </div>
+                          <div className="col-md-6 mb-3">
+                              <label className="form-label fw-bold">Stock Inicial</label>
+                              <input type="number" className="form-control" value={newProd.stock} onChange={e => setNewProd({...newProd, stock: e.target.value})} required />
+                          </div>
+                      </div>
+                      <div className="mb-3">
+                          <label className="form-label fw-bold">URL de Imagen (Opcional)</label>
+                          <input type="text" className="form-control" placeholder="https://..." value={newProd.imagenUrl} onChange={e => setNewProd({...newProd, imagenUrl: e.target.value})} />
+                      </div>
+                      <div className="mb-4">
+                          <label className="form-label fw-bold">Descripción</label>
+                          <textarea className="form-control" rows="3" value={newProd.description} onChange={e => setNewProd({...newProd, description: e.target.value})}></textarea>
+                      </div>
+                      <button type="submit" className="btn btn-danger w-100 fw-bold py-2" disabled={loading}>
+                          {loading ? (
+                             <span className="spinner-border spinner-border-sm me-2"></span>
+                          ) : (
+                             <PlusCircle size={18} className="me-2"/>
+                          )}
+                          {loading ? "Guardando..." : "Guardar Producto"}
+                      </button>
+                  </form>
+              </div>
+          </div>
+      );
+  };
+  
+  // 3. VISTA ADMIN: HISTORIAL DE VENTAS
+  const AdminSalesScreen = () => (
+      <div className="py-4">
+          <h2 className="text-center mb-4 fw-bold text-danger">Registro de Ventas (Historial)</h2>
+          <div className="alert alert-info text-center">
+              Nota: Esta tabla muestra las ventas procesadas por el sistema.
+          </div>
+          <div className="card shadow-sm border-0">
+              <table className="table table-striped">
+                  <thead>
+                      <tr>
+                          <th>ID Venta</th>
+                          <th>Fecha</th>
+                          <th>Cliente</th>
+                          <th>Total</th>
+                          <th>Estado</th>
+                      </tr>
+                  </thead>
+                  <tbody>
+                      {/* Datos simulados */}
+                      <tr><td>#1023</td><td>05/12/2025</td><td>Juan Pérez</td><td>$15,000</td><td><span className="badge bg-success">Pagado</span></td></tr>
+                      <tr><td>#1024</td><td>05/12/2025</td><td>Maria Garcia</td><td>$8,500</td><td><span className="badge bg-success">Pagado</span></td></tr>
+                      <tr><td>#1025</td><td>06/12/2025</td><td>Carlos Diaz</td><td>$42,000</td><td><span className="badge bg-warning text-dark">Pendiente</span></td></tr>
+                  </tbody>
+              </table>
+          </div>
+      </div>
+  );
+
+// ==========================================
 // APP PRINCIPAL
 // ==========================================
 
@@ -309,64 +506,126 @@ export default function App() {
   const [cart, setCart] = useState([]);
   const [products, setProducts] = useState([]); 
 
-  // Efecto: Cargar datos iniciales al loguearse
+  // Estado para guardar el total
+  const [lastOrderTotal, setLastOrderTotal] = useState(0); 
+  // Estado para loading en el checkout
+  const [isProcessingCheckout, setIsProcessingCheckout] = useState(false);
+
+  // Helper para obtener el rol del usuario
+  const getUserRole = () => currentUser?.role || currentUser?.rol || 'CLIENT';
+  const getUserId = () => currentUser?.id || currentUser?.email;
+
+  // Efecto: Recuperar sesión y redirigir según rol
+  useEffect(() => {
+    const storedUser = localStorage.getItem('usuario_sesion');
+    if (storedUser) {
+      try {
+        const user = JSON.parse(storedUser);
+        setCurrentUser(user);
+        
+        // Redirección inteligente al recargar
+        const role = user.role || user.rol || 'CLIENT';
+        if (role === 'ADMIN') setCurrentRoute('admin-ventas');
+        else if (role === 'SELLER') setCurrentRoute('inventario');
+        else setCurrentRoute(prev => prev === 'login' ? 'home' : prev);
+
+      } catch (e) {
+        console.error("Error al recuperar sesión:", e);
+        localStorage.removeItem('usuario_sesion');
+      }
+    }
+  }, []);
+
+  // Efecto: Cargar datos iniciales
   useEffect(() => {
     if (currentUser) {
-      // Intentar cargar productos
+      // Todos los roles necesitan ver productos
       productService.getAll()
         .then(data => setProducts(data))
         .catch(err => console.error("Error cargando productos:", err));
         
-      // Intentar cargar carrito (si el backend lo soporta persistente)
-      // Usamos currentUser.id o email como identificador según tu backend
-      const userId = currentUser.id || currentUser.email; 
-      cartService.getCart(userId)
-        .then(data => setCart(data || [])) // Asegurar array
-        .catch(err => {
-            console.error("Error cargando carrito:", err);
-            setCart([]);
-        });
+      // Solo el cliente necesita cargar carrito
+      if (getUserRole() === 'CLIENT') {
+          const userId = getUserId(); 
+          if (userId) {
+              cartService.getCart(userId)
+                .then(data => setCart(data || []))
+                .catch(err => {
+                    console.error("Error cargando carrito:", err);
+                    setCart([]);
+                });
+          }
+      }
     }
   }, [currentUser]);
 
-  // Handlers que conectan UI -> Servicios -> API
+  const total = cart.reduce((sum, item) => {
+      const idBusqueda = item.productId || item.productoId; 
+      const details = products.find(p => p.id === idBusqueda) || {};
+      const precio = details.price || details.precio || 0;
+      return sum + (precio * (item.quantity || item.cantidad || 1));
+  }, 0);
+
+  // Handlers
   const handleLogin = async (e, p) => { 
       const u = await userService.login(e, p); 
+      localStorage.setItem('usuario_sesion', JSON.stringify(u));
       setCurrentUser(u); 
-      setCurrentRoute("home"); 
+      
+      const role = u.role || u.rol || 'CLIENT';
+      if(role === 'ADMIN') setCurrentRoute("admin-ventas");
+      else if(role === 'SELLER') setCurrentRoute("inventario");
+      else setCurrentRoute("home");
   };
   
   const handleRegister = async (d) => { 
       await userService.create(d); 
-      // No logueamos automáticamente, enviamos al login
       setCurrentRoute("login"); 
   };
   
   const handleAddToCart = async (p, c) => { 
-      const userId = currentUser.id || currentUser.email;
+      const userId = getUserId();
       await cartService.addToCart(userId, p.id, c); 
-      
-      // Recargar carrito del servidor para asegurar sincronización
       cartService.getCart(userId).then(data => setCart(data || [])); 
   };
   
-  const handleRemove = async (i) => { 
-    const userId = currentUser.id || currentUser.email;
-    const pid = i.producto?.id || i.productId;
-    
-    // Llamada optimista o esperar al server
-    await cartService.removeFromCart(userId, pid);
-    setCart(prev => prev.filter(x => (x.producto?.id || x.productId) !== pid));
+  const handleRemove = async (item) => { 
+    const cartItemId = item.id; 
+    await cartService.removeFromCart(cartItemId);
+    setCart(prev => prev.filter(x => x.id !== cartItemId));
   };
   
   const handleCheckout = async () => { 
-      const userId = currentUser.id || currentUser.email;
-      await cartService.clearCart(userId); 
-      setCart([]); // Limpiar localmente también
+      setIsProcessingCheckout(true);
+      const userId = getUserId();
+      setLastOrderTotal(total);
+
+      try {
+          const deletePromises = cart.map(item => cartService.removeFromCart(item.id));
+          await Promise.all(deletePromises);
+      } catch (err) {
+          console.error("Error limpiando carrito en servidor:", err);
+      }
+
+      setCart([]); 
+      setIsProcessingCheckout(false); 
       setCurrentRoute("boleta"); 
   };
 
-  // Si no hay usuario, pantalla de login/registro
+  // === AHORA SÍ: AGREGAR PRODUCTO REAL ===
+  const handleManualAddProduct = async (newProduct) => {
+      try {
+          // 1. Enviamos a la API
+          const savedProduct = await productService.create(newProduct);
+          // 2. Actualizamos la lista visual
+          setProducts(prev => [...prev, savedProduct]);
+      } catch (error) {
+          console.error("Error guardando producto", error);
+          alert("Hubo un error al guardar en la base de datos.");
+          throw error; // Lanzamos error para que el componente hijo lo sepa
+      }
+  };
+
   if (!currentUser) {
     return (
       <div className="bg-light min-vh-100">
@@ -378,24 +637,21 @@ export default function App() {
     );
   }
 
-  // Calculo seguro del total
-  const safeCart = Array.isArray(cart) ? cart : [];
-  const total = safeCart.reduce((sum, item) => sum + ((item.producto?.precio || 0) * item.cantidad), 0);
+  const role = getUserRole();
 
-  // App Layout estilo Web (Navbar arriba)
   return (
     <div className="d-flex flex-column min-vh-100 bg-light">
-      {/* Navbar */}
       <nav className="navbar navbar-expand-lg navbar-dark bg-primary shadow sticky-top py-3">
         <div className="container">
-          <a className="navbar-brand fw-bold d-flex align-items-center gap-2" href="#" onClick={(e) => {e.preventDefault(); setCurrentRoute("home")}}>
-            <Store /> PASTELERÍA
+          <a className="navbar-brand fw-bold d-flex align-items-center gap-2" href="#" onClick={(e) => {e.preventDefault(); if(role==='CLIENT') setCurrentRoute("home")}}>
+            <Store /> PASTELERÍA 
+            <span className="badge bg-white text-primary ms-2" style={{fontSize:'0.7rem'}}>{role === 'CLIENT' ? '' : role}</span>
           </a>
           
           <div className="d-flex align-items-center gap-3 order-lg-3">
-             <span className="text-white-50 d-none d-md-block">Hola, {currentUser.nombre || currentUser.email}</span>
+             <span className="text-white-50 d-none d-md-block">{currentUser.name || currentUser.email}</span>
              <button onClick={() => {
-                 localStorage.removeItem('token'); // Limpiar token al salir
+                 localStorage.clear();
                  setCurrentUser(null); 
                  setCart([]); 
                  setCurrentRoute("login");
@@ -404,36 +660,82 @@ export default function App() {
              </button>
           </div>
 
-          <div className="collapse navbar-collapse justify-content-center order-lg-2 d-flex w-auto">
+          <button className="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarContent" aria-controls="navbarContent" aria-expanded="false" aria-label="Toggle navigation">
+             <span className="navbar-toggler-icon"></span>
+          </button>
+
+          <div className="collapse navbar-collapse justify-content-center order-lg-2" id="navbarContent">
             <ul className="navbar-nav mb-2 mb-lg-0 gap-3">
-              <li className="nav-item">
-                <button className={`nav-link btn btn-link ${currentRoute === 'home' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("home")}>Inicio</button>
-              </li>
-              <li className="nav-item">
-                <button className={`nav-link btn btn-link ${currentRoute === 'catalogo' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("catalogo")}>Catálogo</button>
-              </li>
-              <li className="nav-item">
-                <button className={`nav-link btn btn-link ${currentRoute === 'contacto' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("contacto")}>Contacto</button>
-              </li>
-              <li className="nav-item">
-                <button className={`nav-link btn btn-link position-relative ${currentRoute === 'carrito' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("carrito")}>
-                  Carrito
-                  {safeCart.length > 0 && <span className="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger">{safeCart.length}</span>}
-                </button>
-              </li>
+              
+              {/* MENÚ CLIENTE */}
+              {role === 'CLIENT' && (
+                <>
+                  <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'home' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("home")}>Inicio</button></li>
+                  <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'catalogo' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("catalogo")}>Catálogo</button></li>
+                  <li className="nav-item"><button className={`nav-link btn btn-link position-relative ${currentRoute === 'carrito' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("carrito")}>
+                    Carrito {cart.length > 0 && <span className="badge rounded-pill bg-danger ms-1">{cart.length}</span>}
+                  </button></li>
+                </>
+              )}
+
+              {/* MENÚ VENDEDOR */}
+              {role === 'SELLER' && (
+                <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'inventario' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("inventario")}>
+                    <Package size={18} className="me-1"/> Inventario
+                </button></li>
+              )}
+
+              {/* MENÚ ADMIN */}
+              {role === 'ADMIN' && (
+                <>
+                  <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'admin-ventas' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("admin-ventas")}>
+                    <ClipboardList size={18} className="me-1"/> Ventas
+                  </button></li>
+                  <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'admin-add' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("admin-add")}>
+                    <PlusCircle size={18} className="me-1"/> Nuevo Producto
+                  </button></li>
+                  <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'catalogo' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("catalogo")}>
+                    Ver Catálogo
+                  </button></li>
+                </>
+              )}
+
+              <li className="nav-item"><button className={`nav-link btn btn-link ${currentRoute === 'contacto' ? 'active fw-bold' : ''}`} onClick={() => setCurrentRoute("contacto")}>Contacto</button></li>
+
             </ul>
           </div>
         </div>
       </nav>
 
-      {/* Contenido Principal */}
       <main className="flex-grow-1 py-4">
         <div className="container">
-          {currentRoute === "home" && <HomeScreen onChangeRoute={setCurrentRoute} />}
-          {currentRoute === "catalogo" && <CatalogScreen products={products} onAddToCart={handleAddToCart} />}
-          {currentRoute === "carrito" && <CartScreen cart={safeCart} onRemove={handleRemove} onCheckout={handleCheckout} />}
-          {currentRoute === "contacto" && <ContactScreen />}
-          {currentRoute === "boleta" && <InvoiceScreen total={total} onFinalize={() => {setCurrentRoute("home");}} />}
+            {/* RUTAS CLIENTE */}
+            {role === 'CLIENT' && (
+                <>
+                    {currentRoute === "home" && <HomeScreen onChangeRoute={setCurrentRoute} />}
+                    {currentRoute === "catalogo" && <CatalogScreen products={products} onAddToCart={handleAddToCart} />}
+                    {currentRoute === "carrito" && <CartScreen cart={cart} products={products} onRemove={handleRemove} onCheckout={handleCheckout} isProcessing={isProcessingCheckout} />}
+                    {currentRoute === "boleta" && <InvoiceScreen total={lastOrderTotal} onFinalize={() => setCurrentRoute("home")} />}
+                </>
+            )}
+
+            {/* RUTAS VENDEDOR */}
+            {role === 'SELLER' && (
+                <>
+                    {currentRoute === "inventario" && <SellerInventoryScreen products={products} />}
+                </>
+            )}
+
+            {/* RUTAS ADMIN */}
+            {role === 'ADMIN' && (
+                <>
+                    {currentRoute === "admin-ventas" && <AdminSalesScreen />}
+                    {currentRoute === "admin-add" && <AdminAddProductScreen onAddProduct={handleManualAddProduct} />}
+                    {currentRoute === "catalogo" && <CatalogScreen products={products} onAddToCart={null} />} 
+                </>
+            )}
+
+            {currentRoute === "contacto" && <ContactScreen />}
         </div>
       </main>
 

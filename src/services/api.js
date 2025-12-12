@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-// 1. CONFIGURACIÓN CENTRAL (AXIOS + INTERCEPTOR)
+// 1. CONFIGURACIÓN CENTRAL
 const API_URL = "http://localhost:8085";
 
 const api = axios.create({
@@ -10,8 +10,7 @@ const api = axios.create({
   },
 });
 
-// EL INTERCEPTOR MÁGICO
-// (Se ejecuta antes de cada petición para pegar el token)
+
 api.interceptors.request.use(
   (config) => {
     const token = localStorage.getItem('token');
@@ -26,7 +25,6 @@ api.interceptors.request.use(
 // --- MICROSERVICIO DE USUARIOS ---
 export const userService = {
   create: async (userData) => {
-    // Axios lanza error automáticamente si no es 2xx, simplificando el código
     const response = await api.post('/usuarios', userData);
     return response.data;
   },
@@ -34,8 +32,6 @@ export const userService = {
   login: async (email, password) => {
     try {
       const response = await api.post('/usuarios/login', { email, password });
-      // IMPORTANTE: Aquí asumimos que el backend devuelve el token.
-      // Si tu backend devuelve { token: "..." }, el componente debe guardarlo.
       return response.data;
     } catch (error) {
       throw new Error(error.response?.data?.message || 'Credenciales incorrectas');
@@ -47,7 +43,7 @@ export const userService = {
       const response = await api.get('/usuarios');
       return response.data;
     } catch (error) {
-      console.error("Error conectando con servicio de usuarios", error);
+      console.error("Error servicio usuarios", error);
       return [];
     }
   }
@@ -57,7 +53,7 @@ export const userService = {
 export const productService = {
   getAll: async () => {
     try {
-      const response = await api.get('/productos');
+      const response = await api.get('/api/productos'); 
       return response.data;
     } catch (error) {
       console.error("Error obteniendo productos:", error);
@@ -66,8 +62,13 @@ export const productService = {
   },
 
   create: async (productData) => {
-    const response = await api.post('/productos', productData);
-    return response.data;
+    try {
+      const response = await api.post('/api/productos', productData); 
+      return response.data;
+    } catch (error) {
+      console.error("Error creando producto:", error.response ? error.response.data : error.message);
+      throw error;
+    }
   }
 };
 
@@ -75,30 +76,42 @@ export const productService = {
 export const cartService = {
   getCart: async (userId) => {
     try {
-      const response = await api.get(`/carrito/${userId}`);
+      const response = await api.get(`/api/cart/${userId}`);
       return response.data;
     } catch (error) {
-      // Mantenemos tu lógica: si es 404 (no existe carrito), devolvemos array vacío
       if (error.response && error.response.status === 404) {
         return [];
       }
-      console.error("Error en servicio de carrito:", error);
+      console.error("Error obteniendo carrito:", error);
       return [];
     }
   },
 
   addToCart: async (userId, productId, cantidad) => {
-    // Axios convierte el objeto a JSON automáticamente
-    const response = await api.post('/carrito', { userId, productId, cantidad });
+    const response = await api.post(
+      `/api/cart/${userId}/add`, 
+      null,                              
+      {
+        params: {                
+          productId: productId,
+          quantity: cantidad
+        }
+      }
+    );
     return response.data;
   },
 
-  removeFromCart: async (userId, productId) => {
-    await api.delete(`/carrito/${userId}/item/${productId}`);
+  removeFromCart: async (itemId) => {
+    await api.delete(`/api/cart/${itemId}`);
   },
 
   clearCart: async (userId) => {
-    await api.delete(`/carrito/${userId}`);
+    try {
+      console.log("Solicitando limpieza de carrito (simulación)...");
+      return Promise.resolve(); 
+    } catch (error) {
+      console.error("Error vaciando carrito", error);
+    }
   }
 };
 

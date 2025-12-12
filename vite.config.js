@@ -6,14 +6,17 @@ export default defineConfig({
   plugins: [react()],
   server: {
     proxy: {
-      '/api': {
-        target: 'http://localhost:8085', // Tu Gateway
+      '/api': { // Ojo: Esto intercepta llamadas que empiecen con /api
+        target: 'http://localhost:8085',
         changeOrigin: true,
         secure: false,
-        // 👇 ESTA LÍNEA ES MÁGICA:
-        // Convierte "/api/usuarios" -> "/usuarios" antes de enviarlo a Java
-        rewrite: (path) => path.replace(/^\/api/, ''),
       },
+      // Agregamos esto para interceptar también /usuarios (Login/Registro)
+      '/usuarios': {
+        target: 'http://localhost:8085',
+        changeOrigin: true,
+        secure: false
+      }
     }
   }
 })
